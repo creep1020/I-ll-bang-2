@@ -1,0 +1,7 @@
+Book 2: deploy web repository I-ll-bang-2 via GitHub Pages. Register Android application com.example.ilbbangandroid2 in Firebase and place newly downloaded google-services.json in app/. Add Firestore rules for ilbbang2Users and privateSettings. Configure existing signing and reminder secrets. Original book 1 files untouched.
+Changed files:
+web-only repository: Android workflow disabled
+index.html
+manifest.webmanifest
+scripts/send-family-reminders.cjs
+sw.js
