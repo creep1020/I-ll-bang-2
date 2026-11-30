@@ -248,8 +248,10 @@ function rewardShopData(){
 let rewardSavePending=0;
 function saveRewardShop(data){writeMap(REWARD_SHOP_KEY,data);if(window.ilbbangSaveSharedRewardShop){rewardSavePending++;window.ilbbangSaveSharedRewardShop(data).catch(e=>{console.warn('공통 보상 저장 대기:',e);const el=$('parentRewardStatus');if(el)el.textContent='기기에는 저장했지만 공통 보상 동기화에 실패했어요.';}).finally(()=>rewardSavePending--);}renderRewards();renderParentRewardShop();}
 let sharedRewardShopActive=false;
-window.ilbbangGetLocalRewardShop=()=>{const shop=rewardShopData();shop.earned={...(shop.earned||{})};if(!shop.resetAt)for(const k of Object.keys(starAwards()))shop.earned['book2-sequential|'+k]=true;return shop;};
-window.ilbbangOnSharedRewardShop=(data)=>{if(!data||rewardSavePending)return;sharedRewardShopActive=true;const local=rewardShopData();const deletedRewards={...(data.deletedRewards||{}),...(local.deletedRewards||{})};const merged={...data,deletedRewards,rewards:(Array.isArray(data.rewards)?data.rewards:local.rewards).filter(r=>!deletedRewards[r.id]),requests:{...(local.requests||{}),...(data.requests||{})},earned:{...(data.earned||{})}};const missingLocalAwards=!merged.resetAt&&Object.keys(starAwards()).some(k=>!merged.earned['book2-sequential|'+k]);if(!merged.resetAt)for(const k of Object.keys(starAwards()))merged.earned['book2-sequential|'+k]=true;const missingLocalRequests=Object.keys(local.requests||{}).some(id=>!data.requests?.[id]);writeMap(REWARD_SHOP_KEY,merged);if((missingLocalAwards||missingLocalRequests||Object.keys(deletedRewards).some(id=>!data.deletedRewards?.[id])||!Array.isArray(data.rewards))&&window.ilbbangSaveSharedRewardShop)window.ilbbangSaveSharedRewardShop(merged).catch(e=>console.warn(e));renderRewards();renderParentRewardShop();};
+let sharedWalletContext=null;
+window.ilbbangResetSharedWallet=()=>{sharedRewardShopActive=false;sharedWalletContext=null;};
+window.ilbbangGetLocalRewardShop=()=>{const shop=rewardShopData();shop.earned={...(shop.earned||{})};if(!shop.resetAt)for(const k of Object.keys(starAwards()).filter(k=>starAwards()[k]))shop.earned['book2-sequential|'+k]=true;return shop;};
+window.ilbbangOnSharedRewardShop=(data)=>{if(!data)return;sharedRewardShopActive=true;const local=rewardShopData();const deletedRewards={...(data.deletedRewards||{}),...(local.deletedRewards||{})};const merged={...data,deletedRewards,rewards:(Array.isArray(data.rewards)?data.rewards:local.rewards).filter(r=>!deletedRewards[r.id]),requests:{...(local.requests||{}),...(data.requests||{})},earned:{...(data.earned||{})}};const missingLocalAwards=!merged.resetAt&&Object.keys(starAwards()).filter(k=>starAwards()[k]).some(k=>!merged.earned['book2-sequential|'+k]);if(!merged.resetAt)for(const k of Object.keys(starAwards()).filter(k=>starAwards()[k]))merged.earned['book2-sequential|'+k]=true;const missingLocalRequests=Object.keys(local.requests||{}).some(id=>!data.requests?.[id]);writeMap(REWARD_SHOP_KEY,merged);if((missingLocalAwards||missingLocalRequests||Object.keys(deletedRewards).some(id=>!data.deletedRewards?.[id])||!Array.isArray(data.rewards))&&window.ilbbangSaveSharedRewardShop)window.ilbbangSaveSharedRewardShop(merged).catch(e=>console.warn(e));renderRewards();renderParentRewardShop();};
 function shopRequests(){return rewardShopData().requests||{}}
 function rewardStatusLabel(status){return ({pending:'부모님 확인 대기',approved:'승인 · 사용 가능',used:'사용 완료',rejected:'거절됨',cancelled:'취소됨'})[status]||'상태 확인 중'}
 function studyDates(){return [...new Set(Object.keys(readRecords()).filter(k=>readRecords()[k]===true).map(k=>k.split('|')[0]))].sort();}
@@ -841,7 +843,7 @@ function render(){
  const reviewModeNow=due.length?'scheduled':dailyPending.length?'daily':null;
  const reviewItems=due.length?due:dailyPending;
  const reviewLocked=!!reviewModeNow;
- $('dayBadge').textContent=`DAY ${day} / 30 · v19`;
+ $('dayBadge').textContent=`DAY ${day} / 30 · v20`;
  $('dateLabel').textContent=today.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
  for(const o of $('daySelect').options)o.textContent='DAY '+o.value+(dayCompleted(Number(o.value),records)?' ✓':'');
  $('daySelect').value=String(day);
@@ -1496,6 +1498,9 @@ function watchSharedProfiles() {
     sharedAppLinks = data.appLinks && typeof data.appLinks === 'object' ? data.appLinks : {};
     renderSharedProfileControls();
     const linkedRewardProfile = sharedAppLinks[sharedProfileLinkKey()];
+    const walletContext = linkedRewardProfile ? currentUid + ':' + activeProfileId + ':' + linkedRewardProfile : null;
+    if (sharedWalletContext !== walletContext) { sharedRewardShopActive=false; sharedWalletContext=walletContext; }
+    if (!linkedRewardProfile) { renderRewards(); renderParentRewardShop(); }
     if (linkedRewardProfile && data.rewardShop && data.rewardShop[linkedRewardProfile]) window.ilbbangOnSharedRewardShop?.(data.rewardShop[linkedRewardProfile]);
     else if (linkedRewardProfile) window.ilbbangSaveSharedRewardShop?.(window.ilbbangGetLocalRewardShop?.() || {}).catch(err => console.warn('공통 보상 초기화 대기:', err));
   }, error => {
@@ -1660,9 +1665,14 @@ function mergeSnapshots(cloudData, localData) {
   return merged;
 }
 function applySnapshot(data) {
+  const linkedId=sharedAppLinks[sharedProfileLinkKey()];
+  const walletContext=linkedId ? currentUid + ':' + activeProfileId + ':' + linkedId : null;
+  const preserveWallet=sharedRewardShopActive && walletContext && sharedWalletContext===walletContext;
+  if (!preserveWallet) window.ilbbangResetSharedWallet();
   suppressSync = true;
   try {
     for (const key of CLOUD_KEYS) {
+      if (preserveWallet && key===REWARD_SHOP_KEY) continue;
       if (Object.prototype.hasOwnProperty.call(data || {}, key)) localStorage.setItem(key, data[key]);
       else localStorage.removeItem(key);
     }
@@ -2195,7 +2205,7 @@ onAuthStateChanged(auth, async user => {
     updateProfileControls();
     if (stopCloudListener) { stopCloudListener(); stopCloudListener = null; }
     if (stopSharedProfileListener) { stopSharedProfileListener(); stopSharedProfileListener = null; }
-    sharedProfiles = {}; sharedAppLinks = {};
+    sharedProfiles = {}; sharedAppLinks = {}; window.ilbbangResetSharedWallet();
     status('로그인 전입니다. 두 휴대폰에서 같은 공용 계정으로 로그인해 주세요.');
     return;
   }
@@ -2204,7 +2214,7 @@ onAuthStateChanged(auth, async user => {
     updateProfileControls();
     if (stopCloudListener) { stopCloudListener(); stopCloudListener = null; }
     if (stopSharedProfileListener) { stopSharedProfileListener(); stopSharedProfileListener = null; }
-    sharedProfiles = {}; sharedAppLinks = {};
+    sharedProfiles = {}; sharedAppLinks = {}; window.ilbbangResetSharedWallet();
     status('익명 계정이 로그인되어 있어요. 로그아웃한 뒤 공용 이메일 계정으로 로그인해 주세요.');
     return;
   }
