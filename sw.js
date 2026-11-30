@@ -33,7 +33,7 @@ messaging.onBackgroundMessage(payload => {
 });
 
 // v10: 최신 HTML 배포본 우선 적용
-const CACHE = 'ilppang2-seq-v18-fcm';
+const CACHE = 'ilppang2-seq-v19-fcm';
 
 const FILES = [
   './',

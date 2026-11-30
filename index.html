@@ -841,7 +841,7 @@ function render(){
  const reviewModeNow=due.length?'scheduled':dailyPending.length?'daily':null;
  const reviewItems=due.length?due:dailyPending;
  const reviewLocked=!!reviewModeNow;
- $('dayBadge').textContent=`DAY ${day} / 30 · v18`;
+ $('dayBadge').textContent=`DAY ${day} / 30 · v19`;
  $('dateLabel').textContent=today.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
  for(const o of $('daySelect').options)o.textContent='DAY '+o.value+(dayCompleted(Number(o.value),records)?' ✓':'');
  $('daySelect').value=String(day);
@@ -1489,7 +1489,7 @@ function renderSharedProfileControls() {
 function watchSharedProfiles() {
   if (!currentUid || !syncReady) return;
   if (stopSharedProfileListener) stopSharedProfileListener();
-  const ref = doc(db, 'ilbbang2Shared', currentUid);
+  const ref = doc(db, 'ilbbangShared', currentUid);
   stopSharedProfileListener = onSnapshot(ref, snap => {
     const data = snap.exists() ? snap.data() : {};
     sharedProfiles = data.profiles && typeof data.profiles === 'object' ? data.profiles : {};
@@ -1505,12 +1505,12 @@ function watchSharedProfiles() {
 // 공통 프로필별 보상 교환소·별 지갑: 각 앱이 같은 rewardShop 필드를 사용합니다.
 window.ilbbangSaveSharedRewardShop = async function(localShop) {
  const linkedId=sharedAppLinks[sharedProfileLinkKey()];if(!currentUid||!syncReady||!linkedId||!localShop)return false;
- const ref=doc(db,'ilbbang2Shared',currentUid);
+ const ref=doc(db,'ilbbangShared',currentUid);
  await runTransaction(db,async transaction=>{const snap=await transaction.get(ref);const data=snap.exists()?snap.data():{};const all=data.rewardShop&&typeof data.rewardShop==='object'?{...data.rewardShop}:{};const remote=all[linkedId]&&typeof all[linkedId]==='object'?all[linkedId]:{};const deletedRewards={...(remote.deletedRewards||{}),...(localShop.deletedRewards||{})};all[linkedId]={...remote,...localShop,deletedRewards,rewards:(Array.isArray(localShop.rewards)?localShop.rewards:(remote.rewards||[])).filter(r=>!deletedRewards[r.id]),requests:{...(remote.requests||{}),...(localShop.requests||{})},earned:localShop.resetAt && Number(localShop.resetAt)>Number(remote.resetAt||0)?{...(localShop.earned||{})}:{...(remote.earned||{}),...(localShop.earned||{})},resetAt:Math.max(Number(remote.resetAt||0),Number(localShop.resetAt||0))};transaction.set(ref,{rewardShop:all,updatedAt:serverTimestamp()},{merge:true});});return true;
 };
 window.ilbbangRecordSharedStarAward = async function(awardId) {
  const linkedId=sharedAppLinks[sharedProfileLinkKey()];if(!currentUid||!syncReady||!linkedId||!awardId)return false;
- const ref=doc(db,'ilbbang2Shared',currentUid);
+ const ref=doc(db,'ilbbangShared',currentUid);
  await runTransaction(db,async transaction=>{const snap=await transaction.get(ref);const data=snap.exists()?snap.data():{};const all=data.rewardShop&&typeof data.rewardShop==='object'?{...data.rewardShop}:{};const shop=all[linkedId]&&typeof all[linkedId]==='object'?{...all[linkedId]}:{};shop.rewards=Array.isArray(shop.rewards)?shop.rewards:[];shop.requests=shop.requests&&typeof shop.requests==='object'?shop.requests:{};shop.earned={...(shop.earned||{}),[awardId]:true};all[linkedId]=shop;transaction.set(ref,{rewardShop:all,updatedAt:serverTimestamp()},{merge:true});});return true;
 };
 
@@ -1521,7 +1521,7 @@ async function createAndLinkSharedProfile() {
   if (!name || !name.trim()) return;
   if (!confirm(`현재 2권 프로필 '${localName}'을 새 공통 프로필 '${name.trim()}'에 연결할까요? 다른 앱에서도 같은 아이를 선택해 연결해야 데이터가 공유됩니다.`)) return;
   const id = 'sp_' + (crypto.randomUUID ? crypto.randomUUID().replaceAll('-', '') : Date.now().toString(36) + Math.random().toString(36).slice(2,10));
-  const ref = doc(db, 'ilbbang2Shared', currentUid);
+  const ref = doc(db, 'ilbbangShared', currentUid);
   try {
     await runTransaction(db, async transaction => {
       const snap = await transaction.get(ref);
@@ -1550,7 +1550,7 @@ async function linkExistingSharedProfile() {
   const usedByAnotherLocalProfile = Object.entries(sharedAppLinks).some(([key, value]) => key.startsWith(SHARED_PROFILE_APP_ID + ':') && key !== sharedProfileLinkKey() && value === selectedId);
   if (usedByAnotherLocalProfile) { $login('sharedProfileStatus').textContent = '이 공통 프로필은 이미 2권의 다른 학습 프로필에 연결되어 있어요. 중복 연결은 허용하지 않습니다.'; return; }
   if (!confirm(`현재 2권 프로필 '${localName}'을 공통 프로필 '${selected.name}'에 연결할까요? 잘못 연결하면 다른 아이의 데이터가 섞일 수 있어요.`)) return;
-  const ref = doc(db, 'ilbbang2Shared', currentUid);
+  const ref = doc(db, 'ilbbangShared', currentUid);
   try {
     await runTransaction(db, async transaction => {
       const snap = await transaction.get(ref);
@@ -1575,7 +1575,7 @@ async function unlinkSharedProfile() {
   if (!linkedId) return;
   const linkedName = sharedProfiles[linkedId]?.name || '공통 프로필';
   if (!confirm(`현재 2권 프로필과 '${linkedName}'의 연결을 해제할까요? 공통 프로필이나 기존 학습 기록은 삭제되지 않습니다.`)) return;
-  const ref = doc(db, 'ilbbang2Shared', currentUid);
+  const ref = doc(db, 'ilbbangShared', currentUid);
   try {
     await runTransaction(db, async transaction => {
       const snap = await transaction.get(ref);
@@ -2003,6 +2003,30 @@ async function loadAndMergeCloud(user) {
     if (window.IlbbangAndroid && typeof registerNativeFcmTokenIfReady === 'function') registerNativeFcmTokenIfReady().catch(e => console.warn('Android FCM token sync pending', e));
       status('☁️ 동기화 완료 · 기존 기록을 프로필에 연결했어요.');
     }
+    // Import Book 1 identities only; never import its learning snapshots.
+    const firstBook = await getDoc(doc(db, 'ilbbangUsers', user.uid));
+    const firstProfiles = firstBook.exists() ? firstBook.data().profiles : [];
+    if (Array.isArray(firstProfiles) && firstProfiles.length) {
+      const imported = firstProfiles.filter(p=>p && p.id && p.name).map(p=>({id:String(p.id),name:String(p.name)}));
+      const combined = [...imported, ...profiles.filter(p=>!imported.some(q=>q.id===p.id))].slice(0,PROFILE_LIMIT);
+      if (combined.length) {
+        profiles = combined;
+        await persistProfileState();
+      }
+      const sharedRef = doc(db, 'ilbbangShared', user.uid);
+      await runTransaction(db, async tx=>{
+        const snap = await tx.get(sharedRef);
+        if (!snap.exists()) return;
+        const data = snap.data(), links = {...(data.appLinks||{})};
+        let changed = false;
+        for (const p of imported) {
+          const target = links['book1-sequential:'+p.id];
+          const key = 'book2-sequential:'+p.id;
+          if (target && data.profiles?.[target] && !links[key] && !Object.entries(links).some(([k,v])=>k.startsWith('book2-sequential:') && v===target)) { links[key]=target; changed=true; }
+        }
+        if (changed) tx.set(sharedRef,{appLinks:links,updatedAt:serverTimestamp()},{merge:true});
+      });
+    }
     updateProfileControls();
     watchSharedProfiles();
     await loadParentNotifySettings();
@@ -2058,6 +2082,7 @@ async function switchProfile(nextId) {
     lastCloudData = selected;
     updateProfileControls();
     window.ilbbangRefreshMinseoFootball?.();
+    watchSharedProfiles();
     status(`☁️ ${profiles.find(p=>p.id===nextId)?.name || '프로필'} 프로필로 전환했어요.`);
   } catch (error) {
     message('프로필 전환 실패: ' + error.message);
